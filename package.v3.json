@@ -1,15 +1,16 @@
 {
   "FreePromoGuard": {
     "name": "促销守卫",
-    "description": "PT 免费促销自动开始下载，非免费自动暂停；限时促销到期自动暂停，促销恢复自动开始。",
+    "description": "按 PT 站点促销标签（免费/2X免费/50%/2X…）与任务状态（未完成/已完成），自由配置 开始 / 暂停 / 限流 规则。",
     "labels": "下载,促销,PT",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "icon": "Moviepilot_A.png",
     "author": "Stromboid",
     "level": 1,
     "system_version": ">=3.0.0",
     "release": true,
     "history": {
+      "v2.0.0": "升级为规则引擎：促销标签（免费/2X免费/50%/2X 50%/2X/无促销）+ 未完成/已完成 状态 + 规则表（开始/暂停/限流，可自定义限速 KB/s）。",
       "v1.0.0": "首次发布：按站点促销状态自动开始/暂停未完成下载任务。"
     }
   }
