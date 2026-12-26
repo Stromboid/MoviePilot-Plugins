@@ -1,61 +1,52 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>促销守卫 FreePromoGuard v2 — 插件界面预览</title>
+<title>促销守卫 FreePromoGuard v3 — 插件界面预览</title>
 <style>
 :root{--primary:#1867c0;--bg:#f4f5f7;--card:#fff;--border:#e2e5ea;--text:#1f2328;--muted:#6b7280;}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;color:var(--text);padding:24px}
-.wrap{max-width:980px;margin:0 auto} h1{font-size:20px;margin:0 0 4px} .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+.wrap{max-width:1180px;margin:0 auto} h1{font-size:20px;margin:0 0 4px} .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
 .card h2{margin:0 0 14px;font-size:16px;display:flex;align-items:center;gap:8px}
 .badge{font-size:11px;font-weight:normal;color:var(--primary);border:1px solid #bcd4f1;background:#eef4fc;border-radius:999px;padding:1px 8px}
-.row{display:flex;gap:16px;flex-wrap:wrap} .col4{flex:1 1 30%;min-width:210px} .col6{flex:1 1 45%;min-width:260px} .col12{flex:1 1 100%}
-.field{margin-bottom:14px} .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
-.input{width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:14px;outline:none}
-.input:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(24,103,192,.12)}
-.textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:13px;font-family:ui-monospace,Consolas,monospace;white-space:pre;line-height:1.7;outline:none;resize:vertical}
-.chip{background:#e7f0fb;color:var(--primary);border-radius:999px;font-size:12px;padding:2px 10px;display:inline-flex;align-items:center;gap:4px}
-.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
-.switch .track{width:40px;height:22px;border-radius:999px;background:#cfd4dc;position:relative;flex:0 0 auto} .switch .knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff}
-.switch.on .track{background:var(--primary)} .switch.on .knob{left:20px} .switch .lbl{font-size:14px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.field{margin-bottom:10px} .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.select{appearance:none;border:1px solid var(--border);border-radius:6px;padding:7px 26px 7px 10px;font-size:13px;background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 5 5-5' stroke='%236b7280' fill='none'/></svg>") no-repeat right 8px center;width:100%}
+.num{width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px}
+.slot{display:grid;grid-template-columns:56px 1.2fr 0.9fr 0.9fr 0.9fr 0.9fr;gap:8px;align-items:end;padding:8px 0;border-bottom:1px dashed #e6e8ec}
+.slot .idx{font-size:13px;color:var(--muted);padding-bottom:8px}
+.slot .limit-empty{visibility:hidden}
+.switch{display:inline-flex;align-items:center;gap:10px} .track{width:40px;height:22px;border-radius:999px;background:#cfd4dc;position:relative} .knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff} .switch.on .track{background:var(--primary)} .switch.on .knob{left:20px}
 .alert{background:#eaf3fd;border:1px solid #bfdcf7;color:#1f4e79;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.6}
-.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}
-.btn{border-radius:6px;padding:7px 18px;font-size:14px;cursor:pointer;border:1px solid var(--border);background:#fff;color:var(--text)} .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:6px} .btn{border-radius:6px;padding:7px 18px;font-size:14px;border:1px solid var(--border);background:#fff} .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
 .note{color:var(--muted);font-size:12px;margin-top:10px;line-height:1.7} code{background:#eef1f5;padding:1px 6px;border-radius:4px;font-size:12px}
 </style></head><body><div class="wrap">
-<h1>🛡️ 促销守卫 · FreePromoGuard v2.0.0</h1>
-<div class="sub">MoviePilot V3 插件界面预览 —— 按 get_form() 的 Vuetify JSON 渲染（promo 标签 × 状态 → 动作 规则表）</div>
-
+<h1>🛡️ 促销守卫 · FreePromoGuard v3.0.0</h1>
+<div class="sub">MoviePilot V3 插件界面预览 —— 固定 8 个 VSelect 规则槽位（促销 / 状态 / 动作 / 限速），不再手写文本行</div>
 <div class="card"><h2>插件设置 <span class="badge">get_form()</span></h2>
-  <div class="row">
-    <div class="col4"><div class="field"><label>启用插件</label><div class="switch"><div class="track"><div class="knob"></div></div><span class="lbl">启用插件</span></div></div></div>
-    <div class="col4"><div class="field"><label>发送通知</label><div class="switch"><div class="track"><div class="knob"></div></div><span class="lbl">发送通知</span></div></div></div>
-    <div class="col4"><div class="field"><label>巡检间隔（分钟）</label><input class="input" type="number" value="10" /></div></div>
-  </div>
-  <div class="row">
-    <div class="col6"><div class="field"><label>生效下载器</label><div class="input"><span class="chip">QB ✕</span> <span class="chip">TR ✕</span></div><div class="note">多选，不选 = 全部已启用下载器</div></div></div>
-    <div class="col6"><div class="field"><label>给任务打促销标签（免费 / 2X免费 / 50% / 2X …）</label><div class="switch"><div class="track"><div class="knob"></div></div><span class="lbl">给任务打促销标签</span></div></div></div>
-  </div>
-  <div class="row"><div class="col4"><div class="field"><label>促销标签前缀（可选）</label><input class="input" placeholder="如 PT" /></div></div></div>
-  <div class="row"><div class="col12"><div class="field"><label>促销规则表（每行一条，从上到下第一条匹配生效）</label>
-    <div class="textarea">促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]
-免费, 未完成, 开始
-2X免费, 未完成, 限流, 1024, 512
-50%, 未完成, 暂停
-*, 已完成, 开始</div></div></div></div>
-  <div class="alert">促销可选：免费 / 2X免费 / 50% / 2X 50% / 2X / 无促销 / *（全部）；状态可选：未完成 / 已完成 / *；动作可选：开始 / 暂停 / 限流 / 不处理。限流时在后面补两个数字：下载限速KB/s, 上传限速KB/s（0 表示不限）。</div>
-  <div class="actions"><button class="btn">重置</button><button class="btn primary">保存</button></div>
+<div class="row">
+ <div class="field"><label>启用插件</label><div class="switch on"><div class="track"><div class="knob"></div></div></div></div>
+ <div class="field"><label>发送通知</label><div class="switch"><div class="track"><div class="knob"></div></div></div></div>
+ <div class="field"><label>巡检间隔（分钟）</label><input class="num" type="number" value="10" /></div>
 </div>
+<div class="row">
+ <div class="field" style="flex:1 1 260px"><label>生效下载器</label><select class="select"><option>QB</option><option>TR</option></select></div>
+ <div class="field" style="flex:1 1 240px"><label>给任务打促销标签</label><div class="switch"><div class="track"><div class="knob"></div></div></div></div>
+ <div class="field" style="flex:0 0 200px"><label>促销标签前缀（可选）</label><input class="num" placeholder="如 PT" /></div>
+</div>
+<div class="alert">促销规则（从上到下第一条匹配生效）：选好 促销 + 状态 + 动作 即可。动作选「限流」时再填 下载/上传 限速 KB/s（0=不限）。留空的行不生效。</div>
 
-<div class="card"><h2>插件详情 <span class="badge">get_page()</span></h2>
-  <div class="alert">促销守卫按促销标签与任务状态（未完成/已完成）执行规则表：开始 / 暂停 / 限流。</div>
-</div>
+<!-- 8 slots: first 4 filled as example, rest blank -->
+<div class="slot"><div class="idx">规则 1</div><div><label>促销</label><select class="select"><option>免费</option></select></div><div><label>状态</label><select class="select"><option>未完成</option></select></div><div><label>动作</label><select class="select"><option>开始</option></select></div><div class="limit-empty"><label>下载限速</label><input class="num" /></div><div class="limit-empty"><label>上传限速</label><input class="num" /></div></div>
+<div class="slot"><div class="idx">规则 2</div><div><label>促销</label><select class="select"><option>2X免费</option></select></div><div><label>状态</label><select class="select"><option>未完成</option></select></div><div><label>动作</label><select class="select"><option>限流</option></select></div><div><label>下载限速 KB/s</label><input class="num" value="1024" /></div><div><label>上传限速 KB/s</label><input class="num" value="512" /></div></div>
+<div class="slot"><div class="idx">规则 3</div><div><label>促销</label><select class="select"><option>50%</option></select></div><div><label>状态</label><select class="select"><option>未完成</option></select></div><div><label>动作</label><select class="select"><option>暂停</option></select></div><div class="limit-empty"><label>下载限速</label><input class="num" /></div><div class="limit-empty"><label>上传限速</label><input class="num" /></div></div>
+<div class="slot"><div class="idx">规则 4</div><div><label>促销</label><select class="select"><option>2X 50%</option></select></div><div><label>状态</label><select class="select"><option>未完成</option></select></div><div><label>动作</label><select class="select"><option>暂停</option></select></div><div class="limit-empty"><label>下载限速</label><input class="num" /></div><div class="limit-empty"><label>上传限速</label><input class="num" /></div></div>
+<div class="slot"><div class="idx">规则 5</div><div><label>促销</label><select class="select"><option>折扣</option></select></div><div><label>状态</label><select class="select"><option>未完成</option></select></div><div><label>动作</label><select class="select"><option>暂停</option></select></div><div class="limit-empty"><label>下载限速</label><input class="num" /></div><div class="limit-empty"><label>上传限速</label><input class="num" /></div></div>
+<div class="slot"><div class="idx">规则 6</div><div><label>促销</label><select class="select"><option>*</option></select></div><div><label>状态</label><select class="select"><option>已完成</option></select></div><div><label>动作</label><select class="select"><option>开始</option></select></div><div class="limit-empty"><label>下载限速</label><input class="num" /></div><div class="limit-empty"><label>上传限速</label><input class="num" /></div></div>
+<div class="slot"><div class="idx">规则 7</div><div><label>促销</label><select class="select"><option value=""></option></select></div><div><label>状态</label><select class="select"><option value=""></option></select></div><div><label>动作</label><select class="select"><option value=""></option></select></div><div class="limit-empty"><label>下载限速</label><input class="num" /></div><div class="limit-empty"><label>上传限速</label><input class="num" /></div></div>
+<div class="slot"><div class="idx">规则 8</div><div><label>促销</label><select class="select"><option value=""></option></select></div><div><label>状态</label><select class="select"><option value=""></option></select></div><div><label>动作</label><select class="select"><option value=""></option></select></div><div class="limit-empty"><label>下载限速</label><input class="num" /></div><div class="limit-empty"><label>上传限速</label><input class="num" /></div></div>
 
-<div class="card"><h2>规则引擎怎么读</h2>
-  <div class="note">每条规则：<code>促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]</code><br/>
-  · 促销标签由 <code>downloadvolumefactor</code> / <code>uploadvolumefactor</code> 计算：免费、2X免费、50%、2X 50%、2X、无促销（到期 freedate 按无促销）。<br/>
-  · 状态：未完成（progress&lt;1）/ 已完成（progress=1）。<br/>
-  · 动作：开始 / 暂停 / 限流 / 不处理。限流走单任务 <code>change_torrent</code>（KB/s）。<br/>
-  · 从上到下第一条匹配生效；<code>折扣</code> 可通配任意折扣，<code>*</code> 通配全部。<br/>
-  · 本页为设计预览，静态渲染，未连接 MoviePilot 宿主。</div>
+<div class="actions"><button class="btn">重置</button><button class="btn primary">保存</button></div>
 </div>
+<div class="card"><h2>插件详情 <span class="badge">get_page()</span></h2><div class="alert">促销守卫按促销标签与任务状态（未完成/已完成）执行规则表：开始 / 暂停 / 限流。</div></div>
+<div class="card"><h2>说明</h2><div class="note">· 每个槽位：<code>VSelect</code> 促销 / 状态 / 动作 + 两个 <code>VTextField</code> 限速（动作选「限流」时才显示，<code>show</code> 用表达式）。<br/>· 促销可选：免费 / 2X免费 / 50% / 2X 50% / 2X / 无促销 / 折扣 / *；状态：未完成 / 已完成 / *；动作：开始 / 暂停 / 限流 / 不处理。<br/>· 从上到下第一条匹配生效；留空的行不生效。<br/>· 本页为设计预览，静态渲染，未连接 MoviePilot 宿主。</div></div>
 </div></body></html>
