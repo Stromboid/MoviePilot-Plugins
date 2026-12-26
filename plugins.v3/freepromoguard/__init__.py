@@ -1,15 +1,22 @@
 """
 FreePromoGuard —— 促销守卫（MoviePilot V3 插件）
 
-按 PT 站点的促销状态控制下载任务：
-- 免费（downloadvolumefactor == 0）→ 自动开始下载；
-- 非免费（原价 / 折扣 / 促销到期）→ 自动暂停；
-- 仅处理未完成（< 100%）的任务，已完成的做种任务不做状态改动。
+按 PT 站点的促销状态 + 任务完成情况，按用户配置的规则表控制下载任务：
+- 促销标签：免费 / 2X免费 / 50% / 2X 50% / 2X / 无促销
+- 任务状态：未完成 / 已完成
+- 动作：开始 / 暂停 / 限流（可指定下载、上传限速 KB/s）
 
-数据来源：
-1. DownloadAdded 事件中的 context.torrent_info（含 downloadvolumefactor / uploadvolumefactor / freedate）；
+规则表（每行一条，从上到下第一条匹配生效）：
+    促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]
+    免费, 未完成, 开始
+    2X免费, 未完成, 限流, 1024, 512
+    50%, 未完成, 暂停
+    *, 已完成, 开始
+
+促销数据来源：
+1. DownloadAdded 事件中的 context.torrent_info（downloadvolumefactor / uploadvolumefactor / freedate）；
 2. 兜底：站点种子列表 TorrentsChain.browse，按种子大小反查促销信息；
-3. 到期判断：记录 freedate，到期后按非免费处理。
+3. 到期判断：记录 freedate，到期后按无促销处理。
 """
 
 from datetime import datetime, timezone
@@ -27,13 +34,75 @@ from app.schemas.types import EventType, MessageType
 _QB_PAUSED_STATES = {"paused", "pauseddl", "pausedup", "stoppeddl", "stoppedup"}
 _TR_PAUSED_STATUS = "stopped"
 
+# 促销类型（统一用中文标签，便于规则表书写）
+PROMO_FREE = "免费"
+PROMO_FREE_2X = "2X免费"
+PROMO_DISCOUNT = "50%"
+PROMO_DISCOUNT_2X = "2X 50%"
+PROMO_2X = "2X"
+PROMO_NONE = "无促销"
+PROMO_ANY = "*"
+PROMO_DISCOUNT_ANY = "折扣"
+
+STATE_UNFINISHED = "未完成"
+STATE_FINISHED = "已完成"
+
+ACTION_START = "开始"
+ACTION_PAUSE = "暂停"
+ACTION_LIMIT = "限流"
+ACTION_SKIP = "不处理"
+
+# 常见别名（兼容用户手写）
+_PROMO_ALIASES = {
+    "free": PROMO_FREE,
+    "2x免费": PROMO_FREE_2X,
+    "2x free": PROMO_FREE_2X,
+    "免费2x": PROMO_FREE_2X,
+    "免费": PROMO_FREE,
+    "50%": PROMO_DISCOUNT,
+    "50": PROMO_DISCOUNT,
+    "2x 50%": PROMO_DISCOUNT_2X,
+    "2x": PROMO_2X,
+    "2x上传": PROMO_2X,
+    "无促销": PROMO_NONE,
+    "无": PROMO_NONE,
+    "none": PROMO_NONE,
+    "*": PROMO_ANY,
+    "全部": PROMO_ANY,
+}
+_STATE_ALIASES = {
+    "未完成": STATE_UNFINISHED,
+    "下载中": STATE_UNFINISHED,
+    "未完成下载": STATE_UNFINISHED,
+    "unfinished": STATE_UNFINISHED,
+    "已完成": STATE_FINISHED,
+    "做种": STATE_FINISHED,
+    "做种中": STATE_FINISHED,
+    "finished": STATE_FINISHED,
+    "*": "*",
+    "全部": "*",
+}
+_ACTION_ALIASES = {
+    "开始": ACTION_START,
+    "启动": ACTION_START,
+    "start": ACTION_START,
+    "暂停": ACTION_PAUSE,
+    "停止": ACTION_PAUSE,
+    "pause": ACTION_PAUSE,
+    "限流": ACTION_LIMIT,
+    "限速": ACTION_LIMIT,
+    "limit": ACTION_LIMIT,
+    "不处理": ACTION_SKIP,
+    "skip": ACTION_SKIP,
+}
+
 
 class FreePromoGuard(_PluginBase):
     # 插件基础信息（与 package.v3.json 保持一致）
     plugin_name = "促销守卫"
-    plugin_desc = "PT 免费促销自动开始下载，非免费自动暂停；限时促销到期自动暂停，促销恢复自动开始。"
+    plugin_desc = "按 PT 站点促销标签（免费/2X免费/50%/2X…）与任务状态（未完成/已完成），自由配置 开始 / 暂停 / 限流。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "1.0.0"
+    plugin_version = "2.0.0"
     plugin_author = "Stromboid"
     author_url = "https://github.com/Stromboid"
     plugin_config_prefix = "freepromoguard_"
@@ -44,9 +113,11 @@ class FreePromoGuard(_PluginBase):
     _enabled = False
     _notify = False
     _downloaders: List[str] = []
-    _only_tag: Optional[str] = None
-    _protect_uploading = True
     _interval_minutes = 10
+    _tag_torrents = False
+    _tag_prefix = ""
+    _rules_text = ""
+    _rules: List[Dict[str, Any]] = []
 
     # 运行状态：key = "downloader:hash" -> 记录（含促销系数、freedate）
     _records: Dict[str, Dict[str, Any]] = {}
@@ -55,6 +126,7 @@ class FreePromoGuard(_PluginBase):
     def __init__(self) -> None:
         super().__init__()
         self._records = {}
+        self._rules = []
 
     # ------------------------------------------------------------------
     # 生命周期
@@ -65,8 +137,10 @@ class FreePromoGuard(_PluginBase):
         self._enabled = bool(config.get("enabled"))
         self._notify = bool(config.get("notify"))
         self._downloaders = list(config.get("downloaders") or [])
-        self._only_tag = (config.get("only_tag") or "").strip() or None
-        self._protect_uploading = bool(config.get("protect_uploading", True))
+        self._tag_torrents = bool(config.get("tag_torrents"))
+        self._tag_prefix = (config.get("tag_prefix") or "").strip()
+        self._rules_text = config.get("rules_text") or ""
+        self._rules = self.parse_rules(self._rules_text)
         try:
             self._interval_minutes = max(1, int(config.get("interval_minutes") or 10))
         except (TypeError, ValueError):
@@ -91,6 +165,100 @@ class FreePromoGuard(_PluginBase):
     def stop_service(self) -> None:
         """释放插件状态。"""
         self._enabled = False
+
+    # ------------------------------------------------------------------
+    # 规则表解析
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _norm(s: Any) -> str:
+        """小写去空，用于宽松比较。"""
+        return str(s or "").strip().lower().replace(" ", "")
+
+    @classmethod
+    def parse_rules(cls, text: str) -> List[Dict[str, Any]]:
+        """
+        解析规则表文本。每行一条：
+            促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]
+        # 开头为注释，空行忽略。动作：开始/暂停/限流/不处理。
+        """
+        rules: List[Dict[str, Any]] = []
+        for raw in (text or "").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.replace("，", ",").split(",")]
+            if len(parts) < 3:
+                logger.warning(f"【促销守卫】规则格式无效（需要 促销,状态,动作）：{line}")
+                continue
+            promo = cls._norm(parts[0])
+            state = cls._norm(parts[1])
+            action = cls._norm(parts[2])
+            promo = _PROMO_ALIASES.get(promo, None)
+            state = _STATE_ALIASES.get(state, None)
+            action = _ACTION_ALIASES.get(action, None)
+            if promo is None:
+                promo = cls._canon_promo(parts[0])
+            if state is None or action is None:
+                logger.warning(f"【促销守卫】规则项无效：{line}")
+                continue
+            rule: Dict[str, Any] = {"promo": promo, "state": state, "action": action}
+            if action == ACTION_LIMIT:
+                try:
+                    rule["dl_limit"] = float(parts[3]) if len(parts) > 3 and parts[3] else 0.0
+                    rule["ul_limit"] = float(parts[4]) if len(parts) > 4 and parts[4] else 0.0
+                except (TypeError, ValueError):
+                    logger.warning(f"【促销守卫】限流数值无效：{line}")
+                    continue
+            rules.append(rule)
+        return rules
+
+    @classmethod
+    def _canon_promo(cls, value: str) -> Optional[str]:
+        """把用户写的促销名规范成标准标签；未知返回 None。"""
+        key = cls._norm(value)
+        # 支持 2X50% / 2X 免费 等无空格写法
+        key = key.replace(" ", "")
+        lookup = {
+            "免费": PROMO_FREE, "free": PROMO_FREE,
+            "2x免费": PROMO_FREE_2X, "2xfree": PROMO_FREE_2X,
+            "50%": PROMO_DISCOUNT, "50": PROMO_DISCOUNT,
+            "2x50%": PROMO_DISCOUNT_2X,
+            "2x": PROMO_2X,
+            "无促销": PROMO_NONE, "none": PROMO_NONE, "": PROMO_NONE,
+            "*": PROMO_ANY, "全部": PROMO_ANY, "all": PROMO_ANY,
+            "折扣": PROMO_DISCOUNT_ANY, "discount": PROMO_DISCOUNT_ANY, "打折": PROMO_DISCOUNT_ANY,
+        }
+        return lookup.get(key)
+
+    # ------------------------------------------------------------------
+    # 促销标签判定
+    # ------------------------------------------------------------------
+    @staticmethod
+    def promo_label(dl: Any, ul: Any) -> str:
+        """
+        根据下载/上传因子返回促销标签：
+        dl: 0=免费, 0<dl<1=折扣, >=1=原价；ul >= 2 = 双倍上传。
+        """
+        try:
+            dl_f = float(dl) if dl is not None else 1.0
+            ul_f = float(ul) if ul is not None else 1.0
+        except (TypeError, ValueError):
+            return PROMO_NONE
+        is_free = dl_f == 0
+        is_discount = 0 < dl_f < 1
+        is_2x = ul_f >= 2
+        discount = f"{round(dl_f * 100):g}%"
+        if is_free and is_2x:
+            return PROMO_FREE_2X
+        if is_free:
+            return PROMO_FREE
+        if is_discount and is_2x:
+            return f"2X {discount}"
+        if is_discount:
+            return discount
+        if is_2x:
+            return PROMO_2X
+        return PROMO_NONE
 
     # ------------------------------------------------------------------
     # 配置表单
@@ -169,10 +337,10 @@ class FreePromoGuard(_PluginBase):
                                 "props": {"cols": 12, "md": 6},
                                 "content": [
                                     {
-                                        "component": "VTextField",
+                                        "component": "VSwitch",
                                         "props": {
-                                            "model": "only_tag",
-                                            "label": "只处理带此标签的任务（留空=全部）",
+                                            "model": "tag_torrents",
+                                            "label": "给任务打促销标签（免费 / 2X免费 / 50% / 2X …）",
                                         },
                                     }
                                 ],
@@ -184,13 +352,35 @@ class FreePromoGuard(_PluginBase):
                         "content": [
                             {
                                 "component": "VCol",
+                                "props": {"cols": 12, "md": 4},
+                                "content": [
+                                    {
+                                        "component": "VTextField",
+                                        "props": {
+                                            "model": "tag_prefix",
+                                            "label": "促销标签前缀（可选）",
+                                            "placeholder": "如 PT",
+                                        },
+                                    }
+                                ],
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VRow",
+                        "content": [
+                            {
+                                "component": "VCol",
                                 "props": {"cols": 12},
                                 "content": [
                                     {
-                                        "component": "VSwitch",
+                                        "component": "VTextarea",
                                         "props": {
-                                            "model": "protect_uploading",
-                                            "label": "保护已完成（做种中）的任务，不做暂停/开始操作",
+                                            "model": "rules_text",
+                                            "label": "促销规则表（每行一条，从上到下第一条匹配生效）",
+                                            "rows": 8,
+                                            "auto-grow": True,
+                                            "placeholder": "促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]\n免费, 未完成, 开始\n2X免费, 未完成, 限流, 1024, 512\n50%, 未完成, 暂停\n*, 已完成, 开始",
                                         },
                                     }
                                 ],
@@ -202,7 +392,11 @@ class FreePromoGuard(_PluginBase):
                         "props": {
                             "type": "info",
                             "variant": "tonal",
-                            "text": "插件会按站点促销状态控制未完成下载任务：免费则自动开始，非免费则自动暂停；限时促销到期后按非免费处理。",
+                            "text": (
+                                "促销可选：免费 / 2X免费 / 50% / 2X 50% / 2X / 无促销 / *（全部）；"
+                                "状态可选：未完成 / 已完成 / *；动作可选：开始 / 暂停 / 限流 / 不处理。"
+                                "限流时在后面补两个数字：下载限速KB/s, 上传限速KB/s（0 表示不限）。"
+                            ),
                         },
                     },
                 ],
@@ -211,9 +405,10 @@ class FreePromoGuard(_PluginBase):
             "enabled": False,
             "notify": False,
             "downloaders": [],
-            "only_tag": "",
-            "protect_uploading": True,
             "interval_minutes": 10,
+            "tag_torrents": False,
+            "tag_prefix": "",
+            "rules_text": "",
         }
 
     def get_page(self) -> List[dict]:
@@ -224,7 +419,7 @@ class FreePromoGuard(_PluginBase):
                 "props": {
                     "type": "info",
                     "variant": "tonal",
-                    "text": "促销守卫会按站点促销状态自动开始（免费）或暂停（非免费）未完成的下载任务。",
+                    "text": "促销守卫按促销标签与任务状态（未完成/已完成）执行规则表：开始 / 暂停 / 限流。",
                 },
             }
         ]
@@ -303,12 +498,28 @@ class FreePromoGuard(_PluginBase):
         except Exception:
             return []
 
+    @staticmethod
+    def _get_limits(torrent: Any, dl_type: Optional[str]) -> Tuple[float, float]:
+        """读取任务当前限速（KB/s），读不到返回 (0, 0)。"""
+        try:
+            if dl_type == "qbittorrent":
+                return float(torrent.get("dl_limit") or 0) / 1024, float(torrent.get("up_limit") or 0) / 1024
+            dl = getattr(torrent, "download_limit", None)
+            if dl is None:
+                dl = getattr(torrent, "downloadLimit", 0)
+            ul = getattr(torrent, "upload_limit", None)
+            if ul is None:
+                ul = getattr(torrent, "uploadLimit", 0)
+            return float(dl or 0), float(ul or 0)
+        except Exception:
+            return 0.0, 0.0
+
     # ------------------------------------------------------------------
     # 事件：下载添加（可拿到完整促销信息）
     # ------------------------------------------------------------------
     @eventmanager.register(EventType.DownloadAdded)
     def on_download_added(self, event: Event) -> None:
-        """下载任务添加后，按促销状态立刻决定开始还是暂停。"""
+        """下载任务添加后，按促销状态立刻套用规则表。"""
         if not self.get_state() or not event.event_data:
             return
         try:
@@ -327,9 +538,8 @@ class FreePromoGuard(_PluginBase):
             dl = getattr(info, "downloadvolumefactor", None)
             ul = getattr(info, "uploadvolumefactor", None)
             freedate = getattr(info, "freedate", None)
-            is_free = self._is_dl_free(dl)
             self._store_record(service.name, _hash, dl, ul, freedate)
-            self._apply_state(service, _hash, is_free, reason="下载添加")
+            self._apply_for_hash(service, _hash, reason="下载添加")
         except Exception as err:
             logger.error(f"【促销守卫】处理下载添加事件失败：{err}")
 
@@ -337,7 +547,7 @@ class FreePromoGuard(_PluginBase):
     # 定时巡检：批量判定未完成任务
     # ------------------------------------------------------------------
     def patrol(self, minutes: int = None) -> None:
-        """定时巡检所有生效下载器的未完成任务。"""
+        """定时巡检所有生效下载器。"""
         if not self.get_state():
             return
         services = self._services
@@ -362,30 +572,14 @@ class FreePromoGuard(_PluginBase):
             _hash = self._get_hash(torrent, service.type)
             if not _hash:
                 continue
-            if self._only_tag and self._only_tag not in self._pick_tags(torrent, service.type):
-                continue
-            # 已完成的任务（做种中）默认不动，避免打断做种
-            if self._is_complete(torrent, service.type) and self._protect_uploading:
-                continue
-            is_free = self._record_is_free(service.name, _hash)
-            if is_free is None:
-                # 没有记录，尝试兜底反查站点促销信息
-                is_free = self._lookup_promo(service, torrent, _hash)
-            if is_free is None:
-                continue
-            self._apply_state(service, _hash, is_free, reason="定时巡检")
+            try:
+                self._apply_one(service, torrent, _hash, reason="定时巡检")
+            except Exception as err:
+                logger.error(f"【促销守卫】处理任务 {_hash} 失败：{err}")
 
     # ------------------------------------------------------------------
-    # 促销判定
+    # 促销记录
     # ------------------------------------------------------------------
-    @staticmethod
-    def _is_dl_free(dl: Any) -> bool:
-        """下载倍率为 0 即免费。"""
-        try:
-            return dl is not None and float(dl) == 0
-        except (TypeError, ValueError):
-            return False
-
     def _store_record(self, downloader: str, _hash: str, dl: Any, ul: Any,
                       freedate: Optional[str]) -> None:
         with self._lock:
@@ -399,18 +593,18 @@ class FreePromoGuard(_PluginBase):
             }
             self.save_data("records", self._records)
 
-    def _record_is_free(self, downloader: str, _hash: str) -> Optional[bool]:
-        """根据已存记录判断是否免费（考虑 freedate 到期）。"""
+    def _record_promo(self, downloader: str, _hash: str) -> Optional[Tuple[Optional[Any], Optional[Any]]]:
+        """按记录返回 (dl_factor, ul_factor)，考虑 freedate 到期。无记录返回 None。"""
         rec = self._records.get(f"{downloader}:{_hash}")
         if not rec:
             return None
         dl = rec.get("dl_factor")
-        if not self._is_dl_free(dl):
-            return False
+        ul = rec.get("ul_factor")
         freedate = rec.get("freedate")
         if freedate and self._is_expired(freedate):
-            return False
-        return True
+            # 到期 → 视为无促销
+            return 1.0, ul
+        return dl, ul
 
     @staticmethod
     def _is_expired(freedate: Optional[str]) -> bool:
@@ -425,7 +619,7 @@ class FreePromoGuard(_PluginBase):
         except Exception:
             return False
 
-    def _lookup_promo(self, service: ServiceInfo, torrent: Any, _hash: str) -> Optional[bool]:
+    def _lookup_promo(self, service: ServiceInfo, torrent: Any, _hash: str) -> Optional[Tuple[Any, Any]]:
         """兜底：从站点种子列表按大小反查促销信息。"""
         try:
             from app.chain.torrents import TorrentsChain
@@ -460,11 +654,10 @@ class FreePromoGuard(_PluginBase):
                 try:
                     if st.size and int(st.size) == int(size):
                         dl = getattr(st, "downloadvolumefactor", None)
-                        is_free = self._is_dl_free(dl)
-                        self._store_record(service.name, _hash, dl,
-                                           getattr(st, "uploadvolumefactor", None),
+                        ul = getattr(st, "uploadvolumefactor", None)
+                        self._store_record(service.name, _hash, dl, ul,
                                            getattr(st, "freedate", None))
-                        return is_free
+                        return dl, ul
                 except Exception:
                     continue
         except Exception as err:
@@ -492,30 +685,127 @@ class FreePromoGuard(_PluginBase):
             return None
 
     # ------------------------------------------------------------------
-    # 状态动作
+    # 规则匹配
     # ------------------------------------------------------------------
-    def _apply_state(self, service: ServiceInfo, _hash: str, is_free: bool,
-                     reason: str = "") -> None:
-        """免费 → 开始；非免费 → 暂停。重复调用幂等：已处于目标状态时不重复操作。"""
-        instance = service.instance
+    @staticmethod
+    @staticmethod
+    def _promo_matches(rule_promo: str, promo: str) -> bool:
+        """规则中的促销写法与任务的促销标签是否匹配。支持 * 与 折扣 通配。"""
+        if rule_promo in (PROMO_ANY, None):
+            return True
+        if rule_promo == promo:
+            return True
+        if rule_promo == PROMO_DISCOUNT_ANY:
+            # 折扣：任何 0<dl<1 的促销标签（如 50%、2X 50%）
+            return promo.endswith("%")
+        return False
+
+    @staticmethod
+    def match_rule(rules: List[Dict[str, Any]], promo: str, state: str) -> Optional[Dict[str, Any]]:
+        """从上到下匹配第一条规则。promo/state 为规范标签。"""
+        for rule in rules or []:
+            if not FreePromoGuard._promo_matches(rule.get("promo"), promo):
+                continue
+            rs = rule.get("state")
+            if rs not in ("*", None, state):
+                continue
+            return rule
+        return None
+
+    @staticmethod
+    def _state_kind(torrent: Any, dl_type: Optional[str]) -> str:
+        return STATE_FINISHED if FreePromoGuard._is_complete(torrent, dl_type) else STATE_UNFINISHED
+
+    # ------------------------------------------------------------------
+    # 执行
+    # ------------------------------------------------------------------
+    def _apply_for_hash(self, service: ServiceInfo, _hash: str, reason: str = "") -> None:
+        """按 hash 读取任务并套用规则（事件触发时使用）。"""
         try:
-            torrents, err = instance.get_torrents(ids=[_hash])
+            torrents, err = service.instance.get_torrents(ids=[_hash])
             if err or not torrents:
                 return
-            torrent = torrents[0]
-            paused = self._is_paused(torrent, service.type)
-            if is_free:
-                if paused:
-                    instance.start_torrents(ids=[_hash])
-                    logger.info(f"【促销守卫】{service.name} {_hash[:12]} 免费，已开始（{reason}）")
-                    self._notify_action(f"{service.name} {_hash[:12]} 免费 → 已开始（{reason}）")
-            else:
-                if not paused:
-                    instance.stop_torrents(ids=[_hash])
-                    logger.info(f"【促销守卫】{service.name} {_hash[:12]} 非免费，已暂停（{reason}）")
-                    self._notify_action(f"{service.name} {_hash[:12]} 非免费 → 已暂停（{reason}）")
+            self._apply_one(service, torrents[0], _hash, reason=reason)
         except Exception as err:
-            logger.error(f"【促销守卫】切换任务状态失败 {_hash}：{err}")
+            logger.error(f"【促销守卫】处理任务 {_hash} 失败：{err}")
+
+    def _apply_one(self, service: ServiceInfo, torrent: Any, _hash: str, reason: str = "") -> None:
+        """对一个任务：计算促销标签 + 状态 → 匹配规则 → 执行动作。"""
+        dl_type = service.type
+        # 1) 促销标签
+        promo_pair = self._record_promo(service.name, _hash)
+        if promo_pair is None:
+            promo_pair = self._lookup_promo(service, torrent, _hash)
+        if promo_pair is not None:
+            dl, ul = promo_pair
+            promo = self.promo_label(dl, ul)
+        else:
+            promo = None  # 未知促销
+
+        # 2) 任务状态
+        state = self._state_kind(torrent, dl_type)
+
+        # 3) 打促销标签（可选）
+        if self._tag_torrents and promo is not None:
+            self._apply_promo_tag(service, torrent, promo)
+
+        # 4) 规则匹配（促销未知时按 无促销 处理，但最好不要误判 → 跳过）
+        if promo is None:
+            return
+        rule = self.match_rule(self._rules, promo, state)
+        if not rule:
+            return
+        action = rule.get("action")
+        if action == ACTION_SKIP:
+            return
+        if action == ACTION_START:
+            self._do_start(service, torrent, _hash, promo, state, reason)
+        elif action == ACTION_PAUSE:
+            self._do_pause(service, torrent, _hash, promo, state, reason)
+        elif action == ACTION_LIMIT:
+            self._do_limit(service, torrent, _hash, promo, state,
+                           float(rule.get("dl_limit") or 0), float(rule.get("ul_limit") or 0), reason)
+
+    def _do_start(self, service, torrent, _hash, promo, state, reason):
+        if self._is_paused(torrent, service.type):
+            service.instance.start_torrents(ids=[_hash])
+            logger.info(f"【促销守卫】{service.name} {_hash[:12]} [{promo}/{state}] 开始（{reason}）")
+            self._notify_action(f"{service.name} {_hash[:12]} [{promo}/{state}] → 已开始")
+
+    def _do_pause(self, service, torrent, _hash, promo, state, reason):
+        if not self._is_paused(torrent, service.type):
+            service.instance.stop_torrents(ids=[_hash])
+            logger.info(f"【促销守卫】{service.name} {_hash[:12]} [{promo}/{state}] 暂停（{reason}）")
+            self._notify_action(f"{service.name} {_hash[:12]} [{promo}/{state}] → 已暂停")
+
+    def _do_limit(self, service, torrent, _hash, promo, state, dl_limit, ul_limit, reason):
+        cur_dl, cur_ul = self._get_limits(torrent, service.type)
+        if abs(cur_dl - dl_limit) < 1 and abs(cur_ul - ul_limit) < 1:
+            return  # 已经是目标限速
+        try:
+            service.instance.change_torrent(hash_string=_hash,
+                                            download_limit=dl_limit or 0,
+                                            upload_limit=ul_limit or 0)
+            logger.info(f"【促销守卫】{service.name} {_hash[:12]} [{promo}/{state}] 限流 ↓{dl_limit} ↑{ul_limit} KB/s（{reason}）")
+            self._notify_action(f"{service.name} {_hash[:12]} [{promo}/{state}] → 限流 ↓{dl_limit} ↑{ul_limit} KB/s")
+        except Exception as err:
+            logger.error(f"【促销守卫】限流失败 {_hash}：{err}")
+
+    def _apply_promo_tag(self, service: ServiceInfo, torrent: Any, promo: str) -> None:
+        """给任务打促销标签（使用宿主的标签 API）。"""
+        try:
+            label = f"{self._tag_prefix}{promo}"
+            existing = self._pick_tags(torrent, service.type)
+            if label in existing:
+                return
+            if service.type == "qbittorrent":
+                service.instance.set_torrents_tag(ids=[self._get_hash(torrent, service.type)],
+                                                  tags=[label])
+            else:
+                service.instance.set_torrent_tag(ids=[self._get_hash(torrent, service.type)],
+                                                 tags=[label], org_tags=existing)
+        except Exception as err:
+            logger.error(f"【促销守卫】打促销标签失败：{err}")
 
     def _notify_action(self, text: str) -> None:
         """发送动作通知（按配置）。"""
