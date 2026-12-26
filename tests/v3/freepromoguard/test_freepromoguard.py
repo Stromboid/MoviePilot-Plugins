@@ -1,11 +1,7 @@
 # -*- coding: utf-8 -*-
-"""FreePromoGuard 促销守卫插件单测。
+"""FreePromoGuard 促销守卫插件单测（v2 规则引擎）。"""
 
-插件类 import 放在 fixture 体内延迟执行（conftest 顶层 import 早于
-pytest_configure 的 plugins.v3 目录注入 app.plugins.__path__）。
-"""
-
-from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
 
 import pytest
 
@@ -14,7 +10,6 @@ import pytest
 def plugin(monkeypatch):
     """隔离存储的插件实例。"""
     from app.plugins.freepromoguard import FreePromoGuard
-    from unittest.mock import Mock
 
     instance = object.__new__(FreePromoGuard)
     for name in ("update_config", "save_data", "post_message"):
@@ -23,39 +18,47 @@ def plugin(monkeypatch):
     instance._enabled = False
     instance._notify = False
     instance._downloaders = []
-    instance._only_tag = None
-    instance._protect_uploading = True
     instance._interval_minutes = 10
+    instance._tag_torrents = False
+    instance._tag_prefix = ""
+    instance._rules_text = ""
+    instance._rules = []
     instance._records = {}
     return instance
 
 
-def test_is_dl_free(plugin):
-    assert plugin._is_dl_free(0) is True
-    assert plugin._is_dl_free(0.0) is True
-    assert plugin._is_dl_free(1) is False
-    assert plugin._is_dl_free(0.5) is False
-    assert plugin._is_dl_free(None) is False
+def test_promo_label(plugin):
+    assert plugin.promo_label(0, 1) == "免费"
+    assert plugin.promo_label(0, 2) == "2X免费"
+    assert plugin.promo_label(0.5, 1) == "50%"
+    assert plugin.promo_label(0.5, 2) == "2X 50%"
+    assert plugin.promo_label(1, 2) == "2X"
+    assert plugin.promo_label(1, 1) == "无促销"
 
 
-def test_is_expired(plugin):
-    past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
-    future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-    assert plugin._is_expired(past) is True
-    assert plugin._is_expired(future) is False
-    assert plugin._is_expired(None) is False
-    assert plugin._is_expired("not-a-date") is False
+def test_parse_rules(plugin):
+    rules = plugin.parse_rules("""# comment
+免费, 未完成, 开始
+2X免费, 未完成, 限流, 1024, 512
+50%, 未完成, 暂停
+*, 已完成, 开始
+""")
+    assert len(rules) == 4
+    assert rules[1]["action"] == "限流"
+    assert rules[1]["dl_limit"] == 1024.0
+    assert rules[1]["ul_limit"] == 512.0
 
 
-def test_record_is_free(plugin):
-    plugin._store_record("qb", "hash1", 0, 1, None)
-    assert plugin._record_is_free("qb", "hash1") is True
-    plugin._store_record("qb", "hash2", 1, 1, None)
-    assert plugin._record_is_free("qb", "hash2") is False
-    assert plugin._record_is_free("qb", "missing") is None
+def test_match_rule(plugin):
+    rules = plugin.parse_rules("免费, 未完成, 开始\n50%, 未完成, 暂停\n*, 已完成, 开始")
+    assert plugin.match_rule(rules, "免费", "未完成")["action"] == "开始"
+    assert plugin.match_rule(rules, "50%", "未完成")["action"] == "暂停"
+    assert plugin.match_rule(rules, "2X", "已完成")["action"] == "开始"
+    assert plugin.match_rule(rules, "2X", "未完成") is None
 
 
-def test_record_free_expired(plugin):
-    past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
-    plugin._store_record("qb", "hash3", 0, 2, past)
-    assert plugin._record_is_free("qb", "hash3") is False
+def test_discount_wildcard(plugin):
+    rules = plugin.parse_rules("折扣, 未完成, 暂停")
+    assert plugin.match_rule(rules, "50%", "未完成")["action"] == "暂停"
+    assert plugin.match_rule(rules, "2X 50%", "未完成")["action"] == "暂停"
+    assert plugin.match_rule(rules, "免费", "未完成") is None
