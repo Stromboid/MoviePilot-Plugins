@@ -6,7 +6,7 @@ MoviePilot V3 插件仓库。
 
 | 插件 | 说明 |
 | --- | --- |
-| **促销守卫（FreePromoGuard）** | PT 免费促销自动开始下载，非免费自动暂停。 |
+| **促销守卫（FreePromoGuard）** | 按 PT 促销标签（免费/2X免费/50%/2X…）和任务状态（未完成/已完成）用规则表配置 开始 / 暂停 / 限流。 |
 
 ## 安装
 
@@ -24,6 +24,7 @@ https://github.com/Stromboid/MoviePilot-Plugins
 ```text
 MoviePilot-Plugins/
 ├── plugins.v3/freepromoguard/   # 插件源码（V3）
+├── docs/ui-preview.html          # 插件界面预览
 ├── package.v3.json               # V3 插件市场索引
 └── README.md
 ```
