@@ -52,6 +52,9 @@ ACTION_PAUSE = "暂停"
 ACTION_LIMIT = "限流"
 ACTION_SKIP = "不处理"
 
+# 预置规则槽位数量（Vuetify JSON 表单不支持动态行，用固定槽位 VSelect 选择）
+_RULE_SLOTS = 8
+
 # 常见别名（兼容用户手写）
 _PROMO_ALIASES = {
     "free": PROMO_FREE,
@@ -102,7 +105,7 @@ class FreePromoGuard(_PluginBase):
     plugin_name = "促销守卫"
     plugin_desc = "按 PT 站点促销标签（免费/2X免费/50%/2X…）与任务状态（未完成/已完成），自由配置 开始 / 暂停 / 限流。"
     plugin_icon = "Moviepilot_A.png"
-    plugin_version = "2.0.0"
+    plugin_version = "3.0.0"
     plugin_author = "Stromboid"
     author_url = "https://github.com/Stromboid"
     plugin_config_prefix = "freepromoguard_"
@@ -116,7 +119,6 @@ class FreePromoGuard(_PluginBase):
     _interval_minutes = 10
     _tag_torrents = False
     _tag_prefix = ""
-    _rules_text = ""
     _rules: List[Dict[str, Any]] = []
 
     # 运行状态：key = "downloader:hash" -> 记录（含促销系数、freedate）
@@ -139,8 +141,7 @@ class FreePromoGuard(_PluginBase):
         self._downloaders = list(config.get("downloaders") or [])
         self._tag_torrents = bool(config.get("tag_torrents"))
         self._tag_prefix = (config.get("tag_prefix") or "").strip()
-        self._rules_text = config.get("rules_text") or ""
-        self._rules = self.parse_rules(self._rules_text)
+        self._rules = self.parse_rule_slots(config)
         try:
             self._interval_minutes = max(1, int(config.get("interval_minutes") or 10))
         except (TypeError, ValueError):
@@ -148,6 +149,43 @@ class FreePromoGuard(_PluginBase):
         self._records = self.get_data("records") or {}
         if not isinstance(self._records, dict):
             self._records = {}
+
+    @classmethod
+    def parse_rule_slots(cls, config: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """从固定槽位 rule_N_promo / rule_N_state / rule_N_action / rule_N_dl / rule_N_ul 组装规则。"""
+        rules: List[Dict[str, Any]] = []
+        has_slot = any(k.startswith("rule_") and k.endswith("_promo") for k in (config or {}).keys())
+        for i in range(1, _RULE_SLOTS + 1):
+            prefix = f"rule_{i}_"
+            promo = str(config.get(prefix + "promo") or "").strip()
+            state = str(config.get(prefix + "state") or "").strip()
+            action = str(config.get(prefix + "action") or "").strip()
+            if not promo and not state and not action:
+                continue
+            if not promo or not state or not action:
+                continue
+            act = _ACTION_ALIASES.get(action.lower(), action)
+            if act == ACTION_SKIP:
+                continue
+            if act not in (ACTION_START, ACTION_PAUSE, ACTION_LIMIT):
+                continue
+            st = _STATE_ALIASES.get(state.lower(), state)
+            pr = _PROMO_ALIASES.get(promo.lower().replace(" ", ""), None) or cls._canon_promo(promo)
+            if st is None or pr is None:
+                continue
+            rule: Dict[str, Any] = {"promo": pr, "state": st, "action": act}
+            if act == ACTION_LIMIT:
+                try:
+                    rule["dl_limit"] = float(config.get(prefix + "dl") or 0)
+                    rule["ul_limit"] = float(config.get(prefix + "ul") or 0)
+                except (TypeError, ValueError):
+                    rule["dl_limit"] = 0.0
+                    rule["ul_limit"] = 0.0
+            rules.append(rule)
+        if not has_slot and config.get("rules_text"):
+            # 兼容 v2.0.0 的文本规则表
+            return cls.parse_rules(config.get("rules_text") or "")
+        return rules
 
     def get_state(self) -> bool:
         """返回插件当前启用状态。"""
@@ -264,11 +302,145 @@ class FreePromoGuard(_PluginBase):
     # 配置表单
     # ------------------------------------------------------------------
     def get_form(self) -> Tuple[List[dict], Dict[str, Any]]:
-        """返回配置表单及默认值。"""
+        """返回配置表单及默认值：固定槽位的 VSelect 规则组（不手写文本）。"""
         downloader_items = [
             {"title": cfg.name, "value": cfg.name}
             for cfg in (DownloaderHelper().get_configs() or {}).values()
         ]
+        promo_items = [
+            {"title": "免费", "value": "免费"},
+            {"title": "2X免费", "value": "2X免费"},
+            {"title": "50%", "value": "50%"},
+            {"title": "2X 50%", "value": "2X 50%"},
+            {"title": "2X", "value": "2X"},
+            {"title": "无促销", "value": "无促销"},
+            {"title": "折扣（任意折扣）", "value": "折扣"},
+            {"title": "*（全部）", "value": "*"},
+        ]
+        state_items = [
+            {"title": "未完成", "value": "未完成"},
+            {"title": "已完成", "value": "已完成"},
+            {"title": "*（全部）", "value": "*"},
+        ]
+        action_items = [
+            {"title": "开始", "value": "开始"},
+            {"title": "暂停", "value": "暂停"},
+            {"title": "限流", "value": "限流"},
+            {"title": "不处理", "value": "不处理"},
+        ]
+
+        def slot_row(i: int) -> dict:
+            """第 i 个规则槽位：促销 / 状态 / 动作 / 下载限速 / 上传限速（限流时显示）。"""
+            p = f"rule_{i}_"
+            return {
+                "component": "VRow",
+                "props": {"class": "align-center"},
+                "content": [
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 1},
+                        "content": [{"component": "span", "text": f"规则 {i}"}],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 3},
+                        "content": [
+                            {
+                                "component": "VSelect",
+                                "props": {
+                                    "model": p + "promo",
+                                    "label": "促销",
+                                    "items": promo_items,
+                                    "clearable": True,
+                                    "density": "compact",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 2},
+                        "content": [
+                            {
+                                "component": "VSelect",
+                                "props": {
+                                    "model": p + "state",
+                                    "label": "状态",
+                                    "items": state_items,
+                                    "clearable": True,
+                                    "density": "compact",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 12, "md": 2},
+                        "content": [
+                            {
+                                "component": "VSelect",
+                                "props": {
+                                    "model": p + "action",
+                                    "label": "动作",
+                                    "items": action_items,
+                                    "clearable": True,
+                                    "density": "compact",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 6, "md": 2},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": p + "dl",
+                                    "label": "下载限速 KB/s",
+                                    "type": "number",
+                                    "density": "compact",
+                                    "show": "{{ " + "rule_" + str(i) + "_action === '限流'" + " }}",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "component": "VCol",
+                        "props": {"cols": 6, "md": 2},
+                        "content": [
+                            {
+                                "component": "VTextField",
+                                "props": {
+                                    "model": p + "ul",
+                                    "label": "上传限速 KB/s",
+                                    "type": "number",
+                                    "density": "compact",
+                                    "show": "{{ " + "rule_" + str(i) + "_action === '限流'" + " }}",
+                                },
+                            }
+                        ],
+                    },
+                ],
+            }
+
+        rule_rows = [slot_row(i) for i in range(1, _RULE_SLOTS + 1)]
+
+        defaults: Dict[str, Any] = {
+            "enabled": False,
+            "notify": False,
+            "downloaders": [],
+            "interval_minutes": 10,
+            "tag_torrents": False,
+            "tag_prefix": "",
+        }
+        for i in range(1, _RULE_SLOTS + 1):
+            defaults[f"rule_{i}_promo"] = ""
+            defaults[f"rule_{i}_state"] = ""
+            defaults[f"rule_{i}_action"] = ""
+            defaults[f"rule_{i}_dl"] = ""
+            defaults[f"rule_{i}_ul"] = ""
+
         return [
             {
                 "component": "VForm",
@@ -276,140 +448,38 @@ class FreePromoGuard(_PluginBase):
                     {
                         "component": "VRow",
                         "content": [
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 4},
-                                "content": [
-                                    {
-                                        "component": "VSwitch",
-                                        "props": {"model": "enabled", "label": "启用插件"},
-                                    }
-                                ],
-                            },
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 4},
-                                "content": [
-                                    {
-                                        "component": "VSwitch",
-                                        "props": {"model": "notify", "label": "发送通知"},
-                                    }
-                                ],
-                            },
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 4},
-                                "content": [
-                                    {
-                                        "component": "VTextField",
-                                        "props": {
-                                            "model": "interval_minutes",
-                                            "label": "巡检间隔（分钟）",
-                                            "type": "number",
-                                        },
-                                    }
-                                ],
-                            },
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [
+                                {"component": "VSwitch", "props": {"model": "enabled", "label": "启用插件"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [
+                                {"component": "VSwitch", "props": {"model": "notify", "label": "发送通知"}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [
+                                {"component": "VTextField", "props": {"model": "interval_minutes", "label": "巡检间隔（分钟）", "type": "number"}}]},
                         ],
                     },
                     {
                         "component": "VRow",
                         "content": [
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 6},
-                                "content": [
-                                    {
-                                        "component": "VSelect",
-                                        "props": {
-                                            "model": "downloaders",
-                                            "label": "生效下载器",
-                                            "multiple": True,
-                                            "chips": True,
-                                            "clearable": True,
-                                            "items": downloader_items,
-                                        },
-                                    }
-                                ],
-                            },
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 6},
-                                "content": [
-                                    {
-                                        "component": "VSwitch",
-                                        "props": {
-                                            "model": "tag_torrents",
-                                            "label": "给任务打促销标签（免费 / 2X免费 / 50% / 2X …）",
-                                        },
-                                    }
-                                ],
-                            },
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [
+                                {"component": "VSelect", "props": {"model": "downloaders", "label": "生效下载器", "multiple": True, "chips": True, "clearable": True, "items": downloader_items}}]},
+                            {"component": "VCol", "props": {"cols": 12, "md": 6}, "content": [
+                                {"component": "VSwitch", "props": {"model": "tag_torrents", "label": "给任务打促销标签（免费 / 2X免费 / 50% / 2X …）"}}]},
                         ],
                     },
                     {
                         "component": "VRow",
                         "content": [
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12, "md": 4},
-                                "content": [
-                                    {
-                                        "component": "VTextField",
-                                        "props": {
-                                            "model": "tag_prefix",
-                                            "label": "促销标签前缀（可选）",
-                                            "placeholder": "如 PT",
-                                        },
-                                    }
-                                ],
-                            }
-                        ],
-                    },
-                    {
-                        "component": "VRow",
-                        "content": [
-                            {
-                                "component": "VCol",
-                                "props": {"cols": 12},
-                                "content": [
-                                    {
-                                        "component": "VTextarea",
-                                        "props": {
-                                            "model": "rules_text",
-                                            "label": "促销规则表（每行一条，从上到下第一条匹配生效）",
-                                            "rows": 8,
-                                            "auto-grow": True,
-                                            "placeholder": "促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]\n免费, 未完成, 开始\n2X免费, 未完成, 限流, 1024, 512\n50%, 未完成, 暂停\n*, 已完成, 开始",
-                                        },
-                                    }
-                                ],
-                            }
+                            {"component": "VCol", "props": {"cols": 12, "md": 4}, "content": [
+                                {"component": "VTextField", "props": {"model": "tag_prefix", "label": "促销标签前缀（可选）", "placeholder": "如 PT"}}]},
                         ],
                     },
                     {
                         "component": "VAlert",
-                        "props": {
-                            "type": "info",
-                            "variant": "tonal",
-                            "text": (
-                                "促销可选：免费 / 2X免费 / 50% / 2X 50% / 2X / 无促销 / *（全部）；"
-                                "状态可选：未完成 / 已完成 / *；动作可选：开始 / 暂停 / 限流 / 不处理。"
-                                "限流时在后面补两个数字：下载限速KB/s, 上传限速KB/s（0 表示不限）。"
-                            ),
-                        },
+                        "props": {"type": "info", "variant": "tonal", "text": "促销规则（从上到下第一条匹配生效）：选好 促销 + 状态 + 动作 即可。动作选「限流」时再填 下载/上传 限速 KB/s（0=不限）。留空的行不生效。"},
                     },
+                    *rule_rows,
                 ],
             }
-        ], {
-            "enabled": False,
-            "notify": False,
-            "downloaders": [],
-            "interval_minutes": 10,
-            "tag_torrents": False,
-            "tag_prefix": "",
-            "rules_text": "",
-        }
+        ], defaults
 
     def get_page(self) -> List[dict]:
         """返回插件详情页。"""
@@ -687,7 +757,6 @@ class FreePromoGuard(_PluginBase):
     # ------------------------------------------------------------------
     # 规则匹配
     # ------------------------------------------------------------------
-    @staticmethod
     @staticmethod
     def _promo_matches(rule_promo: str, promo: str) -> bool:
         """规则中的促销写法与任务的促销标签是否匹配。支持 * 与 折扣 通配。"""
