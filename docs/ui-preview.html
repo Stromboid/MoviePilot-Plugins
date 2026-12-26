@@ -1,82 +1,61 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>促销守卫 FreePromoGuard — 插件界面预览</title>
+<html lang="zh-CN"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>促销守卫 FreePromoGuard v2 — 插件界面预览</title>
 <style>
-  :root { --primary:#1867c0; --bg:#f4f5f7; --card:#fff; --border:#e2e5ea; --text:#1f2328; --muted:#6b7280; --err:#d32f2f; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; color:var(--text); padding:24px; }
-  .wrap { max-width: 960px; margin: 0 auto; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
-  .card h2 { margin: 0 0 14px; font-size: 16px; display:flex; align-items:center; gap:8px; }
-  .badge { font-size: 11px; font-weight: normal; color: var(--primary); border: 1px solid #bcd4f1; background: #eef4fc; border-radius: 999px; padding: 1px 8px; }
-  .row { display: flex; gap: 16px; flex-wrap: wrap; }
-  .col4 { flex: 1 1 30%; min-width: 210px; }
-  .col6 { flex: 1 1 45%; min-width: 260px; }
-  .col12 { flex: 1 1 100%; }
-  .field { margin-bottom: 14px; }
-  .field label { display:block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-  .input { width:100%; border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:14px; outline:none; }
-  .input:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(24,103,192,.12); }
-  .select { display:flex; align-items:center; gap:6px; border:1px solid var(--border); border-radius:6px; padding:4px 8px; min-height:42px; }
-  .chip { background:#e7f0fb; color:var(--primary); border-radius:999px; font-size:12px; padding:2px 10px; display:inline-flex; align-items:center; gap:4px; }
-  .chip .x { cursor:pointer; opacity:.6; }
-  .switch { display:inline-flex; align-items:center; gap:10px; cursor:pointer; user-select:none; }
-  .switch .track { width:40px; height:22px; border-radius:999px; background:#cfd4dc; position:relative; transition:background .15s; flex:0 0 auto; }
-  .switch .knob { position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:left .15s; }
-  .switch.on .track { background: var(--primary); }
-  .switch.on .knob { left:20px; }
-  .switch .lbl { font-size:14px; }
-  .alert { background:#eaf3fd; border:1px solid #bfdcf7; color:#1f4e79; border-radius:8px; padding:12px 14px; font-size:13px; line-height:1.6; }
-  .alert .i { font-weight:bold; margin-right:6px; }
-  .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:6px; }
-  .btn { border-radius:6px; padding:7px 18px; font-size:14px; cursor:pointer; border:1px solid var(--border); background:#fff; color:var(--text); }
-  .btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
-  .footer-note { color:var(--muted); font-size:12px; margin-top:10px; line-height:1.7; }
-  code { background:#eef1f5; padding:1px 6px; border-radius:4px; font-size:12px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <h1>🛡️ 促销守卫 · FreePromoGuard</h1>
-  <div class="sub">MoviePilot V3 插件界面预览 —— 按 get_form()（配置页）与 get_page()（详情页）的 Vuetify JSON 渲染</div>
+:root{--primary:#1867c0;--bg:#f4f5f7;--card:#fff;--border:#e2e5ea;--text:#1f2328;--muted:#6b7280;}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;color:var(--text);padding:24px}
+.wrap{max-width:980px;margin:0 auto} h1{font-size:20px;margin:0 0 4px} .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.card h2{margin:0 0 14px;font-size:16px;display:flex;align-items:center;gap:8px}
+.badge{font-size:11px;font-weight:normal;color:var(--primary);border:1px solid #bcd4f1;background:#eef4fc;border-radius:999px;padding:1px 8px}
+.row{display:flex;gap:16px;flex-wrap:wrap} .col4{flex:1 1 30%;min-width:210px} .col6{flex:1 1 45%;min-width:260px} .col12{flex:1 1 100%}
+.field{margin-bottom:14px} .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.input{width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:14px;outline:none}
+.input:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(24,103,192,.12)}
+.textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:13px;font-family:ui-monospace,Consolas,monospace;white-space:pre;line-height:1.7;outline:none;resize:vertical}
+.chip{background:#e7f0fb;color:var(--primary);border-radius:999px;font-size:12px;padding:2px 10px;display:inline-flex;align-items:center;gap:4px}
+.switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+.switch .track{width:40px;height:22px;border-radius:999px;background:#cfd4dc;position:relative;flex:0 0 auto} .switch .knob{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff}
+.switch.on .track{background:var(--primary)} .switch.on .knob{left:20px} .switch .lbl{font-size:14px}
+.alert{background:#eaf3fd;border:1px solid #bfdcf7;color:#1f4e79;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.6}
+.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}
+.btn{border-radius:6px;padding:7px 18px;font-size:14px;cursor:pointer;border:1px solid var(--border);background:#fff;color:var(--text)} .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.note{color:var(--muted);font-size:12px;margin-top:10px;line-height:1.7} code{background:#eef1f5;padding:1px 6px;border-radius:4px;font-size:12px}
+</style></head><body><div class="wrap">
+<h1>🛡️ 促销守卫 · FreePromoGuard v2.0.0</h1>
+<div class="sub">MoviePilot V3 插件界面预览 —— 按 get_form() 的 Vuetify JSON 渲染（promo 标签 × 状态 → 动作 规则表）</div>
 
-  <div class="card">
-    <h2>插件设置 <span class="badge">get_form()</span></h2>
-    <div class="row">
-      <div class="col4"><div class="field"><label>启用插件</label><div class="switch" onclick="this.classList.toggle('on')"><div class="track"><div class="knob"></div></div><span class="lbl">启用插件</span></div></div></div>
-      <div class="col4"><div class="field"><label>发送通知</label><div class="switch" onclick="this.classList.toggle('on')"><div class="track"><div class="knob"></div></div><span class="lbl">发送通知</span></div></div></div>
-      <div class="col4"><div class="field"><label>巡检间隔（分钟）</label><input class="input" type="number" value="10" /></div></div>
-    </div>
-    <div class="row">
-      <div class="col6"><div class="field"><label>生效下载器</label><div class="select"><span class="chip">QB <span class="x">✕</span></span><span class="chip">TR <span class="x">✕</span></span></div><div class="footer-note">多选，不选 = 全部已启用下载器</div></div></div>
-      <div class="col6"><div class="field"><label>只处理带此标签的任务（留空=全部）</label><input class="input" placeholder="（留空）" /></div></div>
-    </div>
-    <div class="row">
-      <div class="col12"><div class="field"><label>保护已完成（做种中）的任务，不做暂停/开始操作</label><div class="switch on" onclick="this.classList.toggle('on')"><div class="track"><div class="knob"></div></div><span class="lbl">保护已完成（做种中）的任务，不做暂停/开始操作</span></div></div></div>
-    </div>
-    <div class="alert"><span class="i">ℹ</span>插件会按站点促销状态控制未完成下载任务：免费则自动开始，非免费则自动暂停；限时促销到期后按非免费处理。</div>
-    <div class="actions"><button class="btn">重置</button><button class="btn primary">保存</button></div>
+<div class="card"><h2>插件设置 <span class="badge">get_form()</span></h2>
+  <div class="row">
+    <div class="col4"><div class="field"><label>启用插件</label><div class="switch"><div class="track"><div class="knob"></div></div><span class="lbl">启用插件</span></div></div></div>
+    <div class="col4"><div class="field"><label>发送通知</label><div class="switch"><div class="track"><div class="knob"></div></div><span class="lbl">发送通知</span></div></div></div>
+    <div class="col4"><div class="field"><label>巡检间隔（分钟）</label><input class="input" type="number" value="10" /></div></div>
   </div>
-
-  <div class="card">
-    <h2>插件详情 <span class="badge">get_page()</span></h2>
-    <div class="alert"><span class="i">ℹ</span>促销守卫会按站点促销状态自动开始（免费）或暂停（非免费）未完成的下载任务。</div>
+  <div class="row">
+    <div class="col6"><div class="field"><label>生效下载器</label><div class="input"><span class="chip">QB ✕</span> <span class="chip">TR ✕</span></div><div class="note">多选，不选 = 全部已启用下载器</div></div></div>
+    <div class="col6"><div class="field"><label>给任务打促销标签（免费 / 2X免费 / 50% / 2X …）</label><div class="switch"><div class="track"><div class="knob"></div></div><span class="lbl">给任务打促销标签</span></div></div></div>
   </div>
-
-  <div class="card">
-    <h2>实现说明</h2>
-    <div class="footer-note">
-      · <code>get_form()</code> 返回 Vuetify JSON（本页按它渲染）：VForm → VRow/VCol → VSwitch / VTextField / VSelect / VAlert。<br/>
-      · <code>get_page()</code> 返回一个 VAlert 提示。<br/>
-      · 配置字段：enabled / notify / interval_minutes / downloaders / only_tag / protect_uploading，默认值见 package.v3.json。<br/>
-      · 这是设计预览，静态渲染，未连接 MoviePilot 宿主。
-    </div>
-  </div>
+  <div class="row"><div class="col4"><div class="field"><label>促销标签前缀（可选）</label><input class="input" placeholder="如 PT" /></div></div></div>
+  <div class="row"><div class="col12"><div class="field"><label>促销规则表（每行一条，从上到下第一条匹配生效）</label>
+    <div class="textarea">促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]
+免费, 未完成, 开始
+2X免费, 未完成, 限流, 1024, 512
+50%, 未完成, 暂停
+*, 已完成, 开始</div></div></div></div>
+  <div class="alert">促销可选：免费 / 2X免费 / 50% / 2X 50% / 2X / 无促销 / *（全部）；状态可选：未完成 / 已完成 / *；动作可选：开始 / 暂停 / 限流 / 不处理。限流时在后面补两个数字：下载限速KB/s, 上传限速KB/s（0 表示不限）。</div>
+  <div class="actions"><button class="btn">重置</button><button class="btn primary">保存</button></div>
 </div>
-</body>
-</html>
+
+<div class="card"><h2>插件详情 <span class="badge">get_page()</span></h2>
+  <div class="alert">促销守卫按促销标签与任务状态（未完成/已完成）执行规则表：开始 / 暂停 / 限流。</div>
+</div>
+
+<div class="card"><h2>规则引擎怎么读</h2>
+  <div class="note">每条规则：<code>促销, 状态, 动作[, 下载限速KB/s, 上传限速KB/s]</code><br/>
+  · 促销标签由 <code>downloadvolumefactor</code> / <code>uploadvolumefactor</code> 计算：免费、2X免费、50%、2X 50%、2X、无促销（到期 freedate 按无促销）。<br/>
+  · 状态：未完成（progress&lt;1）/ 已完成（progress=1）。<br/>
+  · 动作：开始 / 暂停 / 限流 / 不处理。限流走单任务 <code>change_torrent</code>（KB/s）。<br/>
+  · 从上到下第一条匹配生效；<code>折扣</code> 可通配任意折扣，<code>*</code> 通配全部。<br/>
+  · 本页为设计预览，静态渲染，未连接 MoviePilot 宿主。</div>
+</div>
+</div></body></html>
