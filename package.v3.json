@@ -1,0 +1,16 @@
+{
+  "FreePromoGuard": {
+    "name": "促销守卫",
+    "description": "PT 免费促销自动开始下载，非免费自动暂停；限时促销到期自动暂停，促销恢复自动开始。",
+    "labels": "下载,促销,PT",
+    "version": "1.0.0",
+    "icon": "Moviepilot_A.png",
+    "author": "Stromboid",
+    "level": 1,
+    "system_version": ">=3.0.0",
+    "release": true,
+    "history": {
+      "v1.0.0": "首次发布：按站点促销状态自动开始/暂停未完成下载任务。"
+    }
+  }
+}
